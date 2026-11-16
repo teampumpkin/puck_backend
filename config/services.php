@@ -58,6 +58,8 @@ return [
         'frontend_redirect_url' => env('APPLE_FRONTEND_REDIRECT_URL', env('APP_FRONTEND_URL')),
         'android_package_id' => env('APPLE_ANDROID_PACKAGE_ID'),
         'android_scheme' => env('APPLE_ANDROID_SCHEME'),
+        // Evaluator training Android app: package id and callback scheme are the same value
+        'evaluator_training_android_scheme' => env('EVALUATOR_TRAINING_APPLE_ANDROID_SCHEME', 'com.puck.recruiter.evaluatortraining'),
     ],
     'twilio' => [
         'sid' => env('TWILIO_SID'),

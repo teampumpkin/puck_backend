@@ -221,8 +221,7 @@ class V4SocialAuthController extends Controller
     {
         try {
             // Get Android configuration
-            $androidPackageId = config('services.apple.android_package_id', env('APPLE_ANDROID_PACKAGE_ID', 'com.puck.recruiter'));
-            $androidScheme    = config('services.apple.android_scheme') ?: 'signinwithapple';
+            [$androidPackageId, $androidScheme] = $this->appleAndroidTarget($request);
 
             // Check if this is an Android request
             $isAndroid = $request->query('platform') === 'android'
@@ -281,8 +280,7 @@ class V4SocialAuthController extends Controller
             ]);
 
             // Try to redirect with error
-            $androidPackageId = config('services.apple.android_package_id', env('APPLE_ANDROID_PACKAGE_ID', 'com.puck.recruiter'));
-            $androidScheme    = config('services.apple.android_scheme') ?: 'signinwithapple';
+            [$androidPackageId, $androidScheme] = $this->appleAndroidTarget($request);
             $isAndroid        = strpos($request->userAgent() ?? '', 'Android') !== false;
 
             if ($isAndroid && $androidPackageId) {
@@ -301,6 +299,24 @@ class V4SocialAuthController extends Controller
             // Last resort redirect
             return redirect('/?error=server_error', 307);
         }
+    }
+
+    /**
+     * Android app that receives the Apple callback intent: [package id, scheme].
+     * Apple form_posts the state back, so the evaluator training app is identified by its state prefix.
+     */
+    private function appleAndroidTarget(Request $request): array
+    {
+        if (str_starts_with((string) $request->input('state'), 'evaluatortraining')) {
+            // Package id and scheme are the same value for the training app
+            $scheme = config('services.apple.evaluator_training_android_scheme');
+            return [$scheme, $scheme];
+        }
+
+        return [
+            config('services.apple.android_package_id', env('APPLE_ANDROID_PACKAGE_ID', 'com.puck.recruiter')),
+            config('services.apple.android_scheme') ?: 'signinwithapple',
+        ];
     }
 
     /**
