@@ -28,6 +28,7 @@ class V4Academy extends Model
         'country',
         'academy_years_running',
         'conversation_id',
+        'external_ref',
     ];
 
     protected $appends = ['members_count', 'player_members_count'];

@@ -256,6 +256,11 @@ class ProfileController extends Controller
                 $validated['profile_photo'] = null;
             }
 
+            // Imported minors start private; keep them private through first onboarding.
+            if ($isFirstTimeOnboarding && $user->enable_private_account && $user->age !== null && $user->age < 18) {
+                $validated['enable_private_account'] = true;
+            }
+
             $user->update($validated);
             $user->refresh();
 
@@ -304,9 +309,9 @@ class ProfileController extends Controller
                     $academyValidated['phone'] = $validated['phone'] ?? null;
 
                     $v4Academy = null;
-                    $academyId = $validated['academy_id'] ?? null;
+                    $academyId = $validated['academy_id'] ?? $user->academyProfile?->academy_id;
 
-                    if (!$user->is_onboarded) {
+                    if (!$academyId) {
                         $v4Academy = V4Academy::create($academyValidated);
                         $token = $request->bearerToken();
                         $baseUrl = config('services.chat.host');
@@ -328,7 +333,7 @@ class ProfileController extends Controller
                             $v4Academy->update(['conversation_id' => $conversationId]);
                         }
                     } else {
-                        $v4Academy = V4Academy::find($validated['academy_id']);
+                        $v4Academy = V4Academy::find($academyId);
                         if ($v4Academy) {
                             $token = $request->bearerToken();
                             $baseUrl = config('services.chat.host');
@@ -419,9 +424,9 @@ class ProfileController extends Controller
                     $teamValidated['phone'] = $validated['phone'] ?? null;
 
                     $v4team = null;
-                    $teamId = $validated['team_id'] ?? null;
+                    $teamId = $validated['team_id'] ?? $user->teamProfile?->team_id;
 
-                    if (!$user->is_onboarded) {
+                    if (!$teamId) {
                         $v4team = V4Team::create($teamValidated);
                         $token = $request->bearerToken();
                         $baseUrl = config('services.chat.host');
@@ -1931,9 +1936,13 @@ class ProfileController extends Controller
 
                 $basic = $request->basicInfo;
 
+                // Only touch login contact when the form sent it (team forms use other keys).
+                $request->merge(collect(['email', 'phone'])
+                    ->filter(fn ($k) => array_key_exists($k, $basic))
+                    ->mapWithKeys(fn ($k) => [$k => $basic[$k]])
+                    ->all());
+
                 $request->merge([
-                    'email' => $basic['email'] ?? null,
-                    'phone' => $basic['phone'] ?? null,
                     'country' => $basic['country'] ?? null,
                     'state' => $basic['province'] ?? null,
                     'city' => $basic['city'] ?? null,
@@ -1953,7 +1962,6 @@ class ProfileController extends Controller
                     $adminParts = explode(' ', $basic['administratorFullName'] ?? '', 2);
 
                     $request->merge([
-                        'phone' => $basic['organizationPhone'] ?? null,
                         'country' => $basic['teamCountry'] ?? null,
                         'state' => $basic['state'] ?? $basic['province'] ?? null,
                         'city' => $basic['teamCity'] ?? null,
@@ -1980,7 +1988,6 @@ class ProfileController extends Controller
                         'administrator_last_name' => $adminParts[1] ?? null,
 
                         // academy contact
-                        'phone' => $basic['phone'] ?? null,
                         'address' => $basic['address'] ?? null,
                         'city' => $basic['city'] ?? null,
                         'state' => $basic['province'] ?? null,
@@ -2001,8 +2008,8 @@ class ProfileController extends Controller
                 'academy_id' => 'nullable|exists:v4_academies,id',
                 'first_name' => 'nullable|string|max:255',
                 'last_name' => 'nullable|string|max:255',
-                'email' => 'nullable|email',
-                'phone' => 'nullable|string|max:20|regex:/^\+[1-9]\d{7,14}$/',
+                'email' => ['nullable', 'email', Rule::unique('v4_users', 'email')->ignore($user->id)->whereNull('deleted_at')],
+                'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+[1-9]\d{7,14}$/', Rule::unique('v4_users', 'phone')->ignore($user->id)->whereNull('deleted_at')],
                 'country' => 'nullable|string|max:100',
                 'state' => 'nullable|string|max:100',
                 'city' => 'nullable|string|max:100',
@@ -2017,7 +2024,17 @@ class ProfileController extends Controller
                 $rules['profile_photo'] = 'file|image|max:5120';
             }
 
-            $validated = $request->validate($rules);
+            $validated = $request->validate($rules, [
+                'email.unique' => 'The email has already been taken.',
+                'phone.unique' => 'The phone has already been taken.',
+            ]);
+
+            $hadContact = $user->email || $user->phone;
+            $hasContact = (array_key_exists('email', $validated) ? $validated['email'] : $user->email)
+                || (array_key_exists('phone', $validated) ? $validated['phone'] : $user->phone);
+            if ($hadContact && !$hasContact) {
+                throw ValidationException::withMessages(['email' => 'A user needs an email or phone number to log in.']);
+            }
 
             if ($request->hasFile('profile_photo')) {
                 $path = $request->file('profile_photo')->store("profile_photos/{$user->id}", 's3');
@@ -2211,7 +2228,7 @@ class ProfileController extends Controller
             ]);
             return response()->json([
                 'success' => false,
-                'message' => 'Validation failed',
+                'message' => collect($e->errors())->flatten()->first() ?? 'Validation failed',
                 'errors' => $e->errors(),
             ], 422);
         } catch (Exception $e) {

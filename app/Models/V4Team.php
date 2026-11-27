@@ -28,7 +28,8 @@ class V4Team extends Model
         'zipcode',
         'country',
         'academy_id',
-        'conversation_id'
+        'conversation_id',
+        'external_ref',
     ];
 
     protected $appends = ['members_count', 'player_members_count'];

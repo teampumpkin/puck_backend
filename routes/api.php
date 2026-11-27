@@ -26,6 +26,7 @@ use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\PlayableController;
 use App\Http\Controllers\StripeController;
 use App\Http\Controllers\V4\Admin\V4AdminHockeyListingController;
+use App\Http\Controllers\V4\Admin\V4BulkImportController;
 use App\Http\Controllers\V4\Admin\V4DashboardController;
 use App\Http\Controllers\V4\Chat\V4ChatMediaController;
 use App\Http\Controllers\V4\EvaluationRejectionReasonController;
@@ -582,6 +583,10 @@ Route::prefix('v4')->group(function () {
                 Route::put('{id}', [V4EventTypeAdminController::class, 'update']);
                 Route::delete('{id}', [V4EventTypeAdminController::class, 'destroy']);
             });
+
+            // Bulk CSV import (Admin)
+            Route::post('import/{type}', [V4BulkImportController::class, 'import'])
+                ->where('type', 'academies|teams|players');
         });
     });
 

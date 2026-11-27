@@ -9,6 +9,7 @@ use App\Helpers\ChatUserSyncHelper;
 use App\Http\Controllers\Controller;
 use App\Mail\SendOtpMail;
 use App\Models\V4Otp;
+use App\Models\V4Team;
 use App\Models\V4User;
 use App\Models\SuperAdminProfile;
 use App\Services\TwilioSmsService;
@@ -240,6 +241,12 @@ class V4AuthController extends Controller
             if ($user->role === 'evaluator') {
                 $user->load('evaluatorProfile');
                 $responseUser['is_verified'] = $user->evaluatorProfile->is_verified ?? null;
+            }
+
+            // Lets the app skip the create-team onboarding step for academies that already have teams.
+            if ($user->role === 'academy') {
+                $academyId = $user->academyProfile?->academy_id;
+                $responseUser['academy_has_teams'] = $academyId ? V4Team::where('academy_id', $academyId)->exists() : false;
             }
 
             return response()->json([
